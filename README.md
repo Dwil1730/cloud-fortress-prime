@@ -1,3 +1,17 @@
+# Cloud Fortress Prime
+
+[![Terraform Security Checks](https://github.com/Dwil1730/cloud-fortress-prime/actions/workflows/terraform-security.yml/badge.svg?branch=main)](https://github.com/Dwil1730/cloud-fortress-prime/actions/workflows/terraform-security.yml)
+
+Infrastructure-as-Code (IaC) security patterns, Terraform environment structure, and cloud security triage workflows focused on network segmentation, least-privilege IAM, and automated policy checks.
+
+## Security Architecture & IaC Guardrails
+
+- **Automated IaC Scanning (`Checkov`):** Runs Terraform static policy checks on pushes and pull requests to `main` to catch misconfigurations early.
+- **Segmented Terraform Layout:** Separates root configuration (`main.tf`, `backend.tf`), environment layouts (`terraform/`), and security triage case studies (`CaseStudies/`).
+- **Repository Hygiene:** Excludes local OS artifacts (`.DS_Store`) and prevents nested repository copies inside environment directories.
+
+---
+
 # Cloud Fortress Prime — Enterprise Cloud Security & AI-Driven Architecture Initiative 
 
 Organization: U.S. Department of Veterans Affairs (VA)  
