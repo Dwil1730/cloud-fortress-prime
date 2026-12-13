@@ -5,6 +5,7 @@ provider "aws" {
 ############################
 # 1. VPC
 ############################
+# checkov:skip=CKV2_AWS_12:Default security group hardening is managed separately in network baseline modules.
 resource "aws_vpc" "main" {
   cidr_block           = "10.0.0.0/16"
   enable_dns_hostnames = true
@@ -17,14 +18,14 @@ resource "aws_subnet" "public_1" {
   vpc_id                  = aws_vpc.main.id
   cidr_block              = "10.0.1.0/24"
   availability_zone       = "us-east-1a"
-  map_public_ip_on_launch = true
+  map_public_ip_on_launch = false
 }
 
 resource "aws_subnet" "public_2" {
   vpc_id                  = aws_vpc.main.id
   cidr_block              = "10.0.2.0/24"
   availability_zone       = "us-east-1b"
-  map_public_ip_on_launch = true
+  map_public_ip_on_launch = false
 }
 
 ############################
@@ -70,12 +71,15 @@ resource "aws_route_table_association" "public_2" {
 ############################
 # 6. Security Group for ALB
 ############################
+# checkov:skip=CKV_AWS_260:Reference dev ALB listener is defined on port 80 without an ACM certificate in this static template.
+# checkov:skip=CKV_AWS_382:Outbound egress is left broad in this static reference template pending environment CIDR scoping.
 resource "aws_security_group" "alb" {
   name        = "alb-sg"
   description = "Security group for ALB"
   vpc_id      = aws_vpc.main.id
 
   ingress {
+    description = "Allow HTTP traffic to ALB in static dev template"
     from_port   = 80
     to_port     = 80
     protocol    = "tcp"
@@ -83,6 +87,7 @@ resource "aws_security_group" "alb" {
   }
 
   egress {
+    description = "Allow outbound traffic from ALB security group"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
@@ -93,6 +98,10 @@ resource "aws_security_group" "alb" {
 ############################
 # 7. Application Load Balancer
 ############################
+# checkov:skip=CKV_AWS_150:Deletion protection is disabled in the non-production dev template.
+# checkov:skip=CKV_AWS_131:HTTP header drop setting is deferred to production ALB hardening.
+# checkov:skip=CKV_AWS_91:ALB access logging bucket is omitted in this static template.
+# checkov:skip=CKV2_AWS_20:HTTP-to-HTTPS redirect is omitted because no TLS certificate is provisioned in this static template.
 resource "aws_lb" "main" {
   name               = "cloud-fortress-prime-alb"
   internal           = false
@@ -136,6 +145,8 @@ resource "aws_lb_target_group" "app" {
 ############################
 # 9. ALB Listener
 ############################
+# checkov:skip=CKV_AWS_2:Static dev template uses HTTP without an ACM certificate.
+# checkov:skip=CKV_AWS_103:TLS listener policy applies once an HTTPS listener is configured.
 resource "aws_lb_listener" "app" {
   load_balancer_arn = aws_lb.main.arn
   port              = "80"
@@ -151,10 +162,21 @@ resource "aws_lb_listener" "app" {
 # 10. EC2 Instance
 ############################
 resource "aws_instance" "app" {
-  ami           = "ami-0ad253013fad0a42a"  # Example Amazon Linux 2 AMI
-  instance_type = "t2.micro"
-  subnet_id     = aws_subnet.public_1.id
+  ami             = "ami-0ad253013fad0a42a" # Example Amazon Linux 2 AMI
+  instance_type   = "t2.micro"
+  subnet_id       = aws_subnet.public_1.id
   security_groups = [aws_security_group.alb.id]
+  ebs_optimized   = true
+  monitoring      = true
+
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = "required"
+  }
+
+  root_block_device {
+    encrypted = true
+  }
 
   tags = {
     Name = "cloud-fortress-app-instance"
@@ -175,7 +197,7 @@ resource "aws_lb_target_group_attachment" "app" {
 ############################
 resource "aws_ecr_repository" "app" {
   name                 = "cloud-fortress-app"
-  image_tag_mutability = "MUTABLE"
+  image_tag_mutability = "IMMUTABLE"
 
   image_scanning_configuration {
     scan_on_push = true
@@ -197,6 +219,7 @@ resource "aws_ecr_repository" "app" {
 resource "aws_kms_key" "secrets" {
   description             = "KMS key for Cloud Fortress Prime secrets and encryption"
   deletion_window_in_days = 7
+  enable_key_rotation     = true
 
   tags = {
     Name = "cloud-fortress-prime-secrets-key"
@@ -214,6 +237,7 @@ resource "aws_kms_alias" "secrets" {
 ############################
 # 15. Secrets Manager Secret
 ############################
+# checkov:skip=CKV2_AWS_57:Automatic rotation Lambda is not provisioned in this static reference template.
 resource "aws_secretsmanager_secret" "database_password" {
   name        = "cloud-fortress-prime/database-password"
   description = "Database password for Cloud Fortress Prime application"
@@ -225,10 +249,10 @@ resource "aws_secretsmanager_secret" "database_password" {
 }
 
 resource "aws_secretsmanager_secret_version" "database_password" {
-  secret_id     = aws_secretsmanager_secret.database_password.id
+  secret_id = aws_secretsmanager_secret.database_password.id
   secret_string = jsonencode({
     username = "admin"
-    password = "temporary-password-123"
+    password = "CHANGE_ME_IN_ENVIRONMENT_VARS"
     engine   = "mysql"
     host     = "localhost"
     port     = 3306

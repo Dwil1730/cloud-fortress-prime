@@ -1,4 +1,2 @@
-resource "aws_s3_bucket" "example" {
-  bucket = "cloud-fortress-prime-example-bucket"
-  region = "us-east-1"
-}
+# Root Terraform entry point for Cloud Fortress Prime.
+# Environment-specific configurations live under terraform/environments/dev/.
