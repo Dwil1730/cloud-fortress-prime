@@ -182,13 +182,13 @@ resource "aws_iam_instance_profile" "app_profile" {
 }
 
 resource "aws_instance" "app" {
-  ami             = "ami-0ad253013fad0a42a" # Example Amazon Linux 2 AMI
+  ami                  = "ami-0ad253013fad0a42a" # Example Amazon Linux 2 AMI
   instance_type        = "t2.micro"
   iam_instance_profile = aws_iam_instance_profile.app_profile.name
-  subnet_id       = aws_subnet.public_1.id
-  security_groups = [aws_security_group.alb.id]
-  ebs_optimized   = true
-  monitoring      = true
+  subnet_id            = aws_subnet.public_1.id
+  security_groups      = [aws_security_group.alb.id]
+  ebs_optimized        = true
+  monitoring           = true
 
   metadata_options {
     http_endpoint = "enabled"
@@ -226,7 +226,7 @@ resource "aws_ecr_repository" "app" {
 
   encryption_configuration {
     encryption_type = "KMS"
-    kms_key        = aws_kms_key.secrets.arn
+    kms_key         = aws_kms_key.secrets.arn
   }
 
   tags = {
