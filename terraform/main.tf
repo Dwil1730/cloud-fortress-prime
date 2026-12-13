@@ -13,7 +13,7 @@ resource "aws_vpc" "cfp_vpc" {
 resource "aws_subnet" "public1" {
   vpc_id                  = aws_vpc.cfp_vpc.id
   cidr_block              = "10.0.1.0/24"
-  map_public_ip_on_launch = true
+  map_public_ip_on_launch = false
   availability_zone       = "us-east-1a"
   tags                    = { Name = "Public-Subnet-1" }
 }
@@ -21,7 +21,7 @@ resource "aws_subnet" "public1" {
 resource "aws_subnet" "public2" {
   vpc_id                  = aws_vpc.cfp_vpc.id
   cidr_block              = "10.0.2.0/24"
-  map_public_ip_on_launch = true
+  map_public_ip_on_launch = false
   availability_zone       = "us-east-1b"
   tags                    = { Name = "Public-Subnet-2" }
 }
@@ -63,6 +63,7 @@ resource "aws_route_table" "public_rt" {
 resource "aws_route_table_association" "public1_assoc" {
   subnet_id      = aws_subnet.public1.id
   route_table_id = aws_route_table.public_rt.id
+  route_table_id = aws_route_table.public_rt.id
 }
 
 resource "aws_route_table_association" "public2_assoc" {
@@ -73,18 +74,14 @@ resource "aws_route_table_association" "public2_assoc" {
 # ------------------------
 # 4. Security Groups
 # ------------------------
+# checkov:skip=CKV2_AWS_5:Reference security group defined in static network baseline.
 resource "aws_security_group" "public_sg" {
-  name   = "Public-SG"
-  vpc_id = aws_vpc.cfp_vpc.id
+  name        = "Public-SG"
+  description = "Security group for public ingress tier"
+  vpc_id      = aws_vpc.cfp_vpc.id
 
   ingress {
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  ingress {
+    description = "Allow HTTPS traffic to public tier"
     from_port   = 443
     to_port     = 443
     protocol    = "tcp"
@@ -92,20 +89,24 @@ resource "aws_security_group" "public_sg" {
   }
 
   egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    description = "Allow outbound HTTPS traffic"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["10.0.0.0/16"]
   }
 
   tags = { Name = "Public-SG" }
 }
 
+# checkov:skip=CKV2_AWS_5:Reference security group defined in static network baseline.
 resource "aws_security_group" "private_sg" {
-  name   = "Private-SG"
-  vpc_id = aws_vpc.cfp_vpc.id
+  name        = "Private-SG"
+  description = "Security group for private application tier"
+  vpc_id      = aws_vpc.cfp_vpc.id
 
   ingress {
+    description = "Allow HTTPS from public subnets"
     from_port   = 443
     to_port     = 443
     protocol    = "tcp"
@@ -113,69 +114,85 @@ resource "aws_security_group" "private_sg" {
   }
 
   egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    description = "Allow outbound VPC traffic"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["10.0.0.0/16"]
   }
 
   tags = { Name = "Private-SG" }
 }
 
-# EC2 Security Group (SSH + HTTP/HTTPS)
 resource "aws_security_group" "cfp_ec2_sg" {
-  name   = "CFP-EC2-SG"
-  vpc_id = aws_vpc.cfp_vpc.id
+  name        = "CFP-EC2-SG"
+  description = "Security group for Cloud Fortress Prime EC2 workload"
+  vpc_id      = aws_vpc.cfp_vpc.id
 
   ingress {
-    description = "SSH"
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  ingress {
-    description = "HTTP"
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  ingress {
-    description = "HTTPS"
+    description = "Allow HTTPS traffic to workload"
     from_port   = 443
     to_port     = 443
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = ["10.0.0.0/16"]
   }
 
   egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    description = "Allow outbound HTTPS traffic"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["10.0.0.0/16"]
   }
 
   tags = { Name = "CFP-EC2-SG" }
 }
 
 # ------------------------
-# 5. EC2 Instance
+# 5. EC2 Instance & IAM Role
 # ------------------------
+resource "aws_iam_role" "cfp_ec2_role" {
+  name = "cfp-ec2-workload-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Action = "sts:AssumeRole"
+      Effect = "Allow"
+      Principal = {
+        Service = "ec2.amazonaws.com"
+      }
+    }]
+  })
+}
+
+resource "aws_iam_instance_profile" "cfp_ec2_profile" {
+  name = "cfp-ec2-workload-profile"
+  role = aws_iam_role.cfp_ec2_role.name
+}
+
 resource "aws_instance" "cfp_ec2" {
-  ami           = "ami-0ad253013fad0a42a" # Replace with valid AMI
-  instance_type = "t3.micro"
-  key_name      = "cloud-fortress-key"
-
-  subnet_id              = aws_subnet.public1.id
+  ami                    = "ami-0ad253013fad0a42a"
+  instance_type          = "t3.micro"
+  iam_instance_profile   = aws_iam_instance_profile.cfp_ec2_profile.name
+  subnet_id              = aws_subnet.private1.id
   vpc_security_group_ids = [aws_security_group.cfp_ec2_sg.id]
+  associate_public_ip_address = false
+  ebs_optimized          = true
+  monitoring             = true
 
-  associate_public_ip_address = true
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = "required"
+  }
+
+  root_block_device {
+    encrypted = true
+  }
 
   tags = { Name = "CFP-EC2-Instance" }
 }
+
 # ------------------------
 # 6. AWS Network Firewall
 # ------------------------
@@ -183,23 +200,18 @@ resource "aws_networkfirewall_firewall_policy" "cfp_fw_policy" {
   name = "cfp-fw-policy"
 
   firewall_policy {
-    # Stateful rule group reference
     stateful_rule_group_reference {
       resource_arn = aws_networkfirewall_rule_group.cfp_stateful_rg.arn
     }
-    # Stateless rule group reference
     stateless_rule_group_reference {
       priority     = 1
       resource_arn = aws_networkfirewall_rule_group.cfp_stateless_rg.arn
     }
 
-    # Default actions for stateless engine
     stateless_default_actions          = ["aws:pass"]
     stateless_fragment_default_actions = ["aws:pass"]
   }
 }
-  # ❌ Remove tags here — not supported on firewall_policy
-  # tags = { Name = "CFP-Firewall-Policy"} 
 
 resource "aws_networkfirewall_firewall" "cfp_fw" {
   name                = "CFP-Firewall"
@@ -209,15 +221,9 @@ resource "aws_networkfirewall_firewall" "cfp_fw" {
   subnet_mapping { subnet_id = aws_subnet.public1.id }
   subnet_mapping { subnet_id = aws_subnet.public2.id }
 
-  # ✅ Tags are allowed here
   tags = { Name = "CFP-Firewall" }
 }
 
-# ------------------------
-# ------------------------
-# ------------------------
-# 1. Stateless Rule Group
-# ------------------------
 resource "aws_networkfirewall_rule_group" "cfp_stateless_rg" {
   name     = "CFP-Stateless-RG"
   type     = "STATELESS"
@@ -238,10 +244,10 @@ resource "aws_networkfirewall_rule_group" "cfp_stateless_rg" {
               destination {
                 address_definition = "10.0.3.0/24"
               }
-              protocols = [6] # TCP
+              protocols = [6]
               destination_port {
-                from_port = 80
-                to_port   = 80
+                from_port = 443
+                to_port   = 443
               }
             }
           }
@@ -251,9 +257,6 @@ resource "aws_networkfirewall_rule_group" "cfp_stateless_rg" {
   }
 }
 
-# ------------------------
-# 2. Stateful Rule Group
-# ------------------------
 resource "aws_networkfirewall_rule_group" "cfp_stateful_rg" {
   name     = "cfp-stateful-rg"
   type     = "STATEFUL"
@@ -262,20 +265,26 @@ resource "aws_networkfirewall_rule_group" "cfp_stateful_rg" {
   rule_group {
     rules_source {
       rules_string = <<EOT
-pass tcp any any -> any any (msg: "Allow all TCP traffic"; sid:1; rev:1;)
+pass tcp 10.0.0.0/16 any -> 10.0.0.0/16 443 (msg: "Allow internal HTTPS traffic"; sid:1; rev:1;)
 EOT
     }
   }
 }
 
 # ------------------------
-# 3. Firewall Policy
-# Now you can reference it safely
-# ------------------------
-# 7. S3 Bucket
+# 7. S3 Bucket & Public Access Block
 # ------------------------
 resource "aws_s3_bucket" "ml_data" {
   bucket = "cloud-fortress-ml-data-20250814"
+}
+
+resource "aws_s3_bucket_public_access_block" "ml_data" {
+  bucket = aws_s3_bucket.ml_data.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
 }
 
 # ------------------------

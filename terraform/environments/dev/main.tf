@@ -161,9 +161,30 @@ resource "aws_lb_listener" "app" {
 ############################
 # 10. EC2 Instance
 ############################
+resource "aws_iam_role" "app_role" {
+  name = "cfp-dev-app-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Action = "sts:AssumeRole"
+      Effect = "Allow"
+      Principal = {
+        Service = "ec2.amazonaws.com"
+      }
+    }]
+  })
+}
+
+resource "aws_iam_instance_profile" "app_profile" {
+  name = "cfp-dev-app-profile"
+  role = aws_iam_role.app_role.name
+}
+
 resource "aws_instance" "app" {
   ami             = "ami-0ad253013fad0a42a" # Example Amazon Linux 2 AMI
-  instance_type   = "t2.micro"
+  instance_type        = "t2.micro"
+  iam_instance_profile = aws_iam_instance_profile.app_profile.name
   subnet_id       = aws_subnet.public_1.id
   security_groups = [aws_security_group.alb.id]
   ebs_optimized   = true
