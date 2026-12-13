@@ -63,7 +63,6 @@ resource "aws_route_table" "public_rt" {
 resource "aws_route_table_association" "public1_assoc" {
   subnet_id      = aws_subnet.public1.id
   route_table_id = aws_route_table.public_rt.id
-  route_table_id = aws_route_table.public_rt.id
 }
 
 resource "aws_route_table_association" "public2_assoc" {
@@ -172,14 +171,14 @@ resource "aws_iam_instance_profile" "cfp_ec2_profile" {
 }
 
 resource "aws_instance" "cfp_ec2" {
-  ami                    = "ami-0ad253013fad0a42a"
-  instance_type          = "t3.micro"
-  iam_instance_profile   = aws_iam_instance_profile.cfp_ec2_profile.name
-  subnet_id              = aws_subnet.private1.id
-  vpc_security_group_ids = [aws_security_group.cfp_ec2_sg.id]
+  ami                         = "ami-0ad253013fad0a42a"
+  instance_type               = "t3.micro"
+  iam_instance_profile        = aws_iam_instance_profile.cfp_ec2_profile.name
+  subnet_id                   = aws_subnet.private1.id
+  vpc_security_group_ids      = [aws_security_group.cfp_ec2_sg.id]
   associate_public_ip_address = false
-  ebs_optimized          = true
-  monitoring             = true
+  ebs_optimized               = true
+  monitoring                  = true
 
   metadata_options {
     http_endpoint = "enabled"
