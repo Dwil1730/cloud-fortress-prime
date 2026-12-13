@@ -27,3 +27,6 @@ __pycache__/
 .streamlit/secrets.toml
 CaseStudies/CaseStudy2-AI-Security-Triage/.streamlit/secrets.toml
 CaseStudies/CaseStudy2-AI-Security-Triage/.streamlit/secrets.toml
+*.save
+*.backup
+*.sb-*
