@@ -1,0 +1,25 @@
+services:
+  triage-api:
+    build: .
+    container_name: triage-api
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - internal_net
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./logs:/app/logs
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
+networks:
+  internal_net:
+    driver: bridge
+    internal: true

@@ -11,3 +11,6 @@ scikit-learn
 joblib
 cryptography
 anthropic
+
+fastapi
+uvicorn[standard]

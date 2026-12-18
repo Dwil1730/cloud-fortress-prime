@@ -1,0 +1,7 @@
+.env
+zt_key.txt
+.venv/
+logs/
+.env
+__pycache__/
+*.pyc
