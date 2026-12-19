@@ -6,3 +6,7 @@
 - **Finding:** Initial `curl` checks returned `503 Service Unavailable` because `verify_api_key` in `triage_api/auth.py` fails closed when `TRIAGE_API_KEY` is absent in the server process environment. Exporting the key in the Uvicorn shell restored `422` enforcement.
 - **Auth Trade-offs:** Constant-time comparison via `hmac.compare_digest` separates `503` (missing server config) from `401` (invalid/missing key). Known gap: static env-var API key lacks per-caller identity, rotation, and cryptographic binding for `X-Tenant-ID`.
 - **AWS Target Mapping:** Secrets Manager (key injection/rotation), API Gateway + IAM/JWT authorizer (tenant binding), CloudWatch Logs + S3/Security Lake (OCSF sink), GitHub Actions + Checkov (CI gates).
+
+## ADR-002 — Audit Sink Failure Semantics (Fail-Closed vs. Fail-Open)
+- **Decision:** Default to **fail-closed** (`503` on unrecoverable audit-write failure) for compliance-bound triage paths, with an explicit bounded buffer only for transient sink jitter in production.
+- **Trade-off:** Prevents unlogged security decisions (HIPAA/NIST 800-53 posture) at the cost of availability during prolonged log/Security Lake outages; requires separate alerting from auth `503` config failures.
