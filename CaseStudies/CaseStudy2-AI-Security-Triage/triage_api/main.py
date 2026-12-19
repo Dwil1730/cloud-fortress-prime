@@ -1,4 +1,6 @@
 from fastapi import Depends, FastAPI, Header, HTTPException, status
+import json
+from datetime import datetime, timezone
 
 from triage_api.auth import verify_api_key
 from triage_api.config import settings
@@ -19,6 +21,12 @@ async def health() -> dict[str, str]:
         "environment": settings.environment,
         "llm_provider": settings.llm_provider,
     }
+
+
+def _append_audit_jsonl(record: dict) -> None:
+    settings.audit_jsonl_path.parent.mkdir(parents=True, exist_ok=True)
+    with settings.audit_jsonl_path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
 @app.post("/triage", response_model=TriageResponse)
@@ -43,6 +51,33 @@ async def triage_ticket(
     )
 
     if guard.blocked:
+        denial_event = {
+            "class_name": "API Activity",
+            "category_name": "Application Activity",
+            "activity_name": "Create",
+            "activity_id": 1,
+            "severity": "High",
+            "severity_id": 4,
+            "status": "Failure",
+            "status_code": "422",
+            "disposition": "Blocked",
+            "disposition_id": 2,
+            "time": datetime.now(timezone.utc).isoformat(),
+            "metadata": {
+                "version": "1.3.0",
+                "product": {"name": settings.app_name},
+            },
+            "api": {
+                "operation": "POST /triage",
+                "request": {"uid": request.ticket_id, "tenant_id": x_tenant_id, "role": role},
+                "response": {"code": 422, "message": guard.block_reason},
+            },
+            "unmapped": {
+                "guard_reason": "prompt_injection_detected",
+                "subject_preview": request.subject[:120],
+            },
+        }
+        _append_audit_jsonl(denial_event)
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=guard.block_reason,
@@ -62,8 +97,6 @@ async def triage_ticket(
         provider_used=settings.llm_provider,
     )
 
-    settings.audit_jsonl_path.parent.mkdir(parents=True, exist_ok=True)
-    with settings.audit_jsonl_path.open("a", encoding="utf-8") as f:
-        f.write(response.model_dump_json() + "\n")
+    _append_audit_jsonl(response.model_dump(mode="json"))
 
     return response
